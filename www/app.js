@@ -34,7 +34,7 @@ const LEVELS = [[0, 'مبتدئ', '🌱'], [100, 'ذاكر', '🌿'], [1000, 'م
 const TOT = [100, 150, 200, 300], DM = [['p', 50], ['g', 100], ['l', 100], ['w', 100], ['q', 100], ['h', 100], ['s', 99]], AZ = ['m', 'e', 'a', 's'];
 const TGT = [-1, 33, 100, 0];
 
-const defaults = { uid: null, refresh: null, reg: false, dauD: '', seen: {}, clk: {}, adHide: '', num: '', lr: {}, hid: {}, stk0: false, name: '', total: 0, counts: {}, day: '', today: 0, td: {}, md: [], az: {}, ap: {}, chest: '', dhikr: 's', tgt: -1, vib: true, nf: true, streak: 0, best: 0, lastDay: '', freeze: 0, cards: [], joined: Date.now() };
+const defaults = { uid: null, refresh: null, reg: false, dauD: '', seen: {}, clk: {}, adHide: '', num: '', name: '', total: 0, counts: {}, day: '', today: 0, td: {}, md: [], az: {}, ap: {}, chest: '', dhikr: 's', tgt: -1, vib: true, nf: true, streak: 0, best: 0, lastDay: '', freeze: 0, cards: [], joined: Date.now(), gp: 0, qd: '', qo: false, qp: 0, qs: 0, ql: '' };
 let S;
 try { S = Object.assign({}, defaults, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { S = Object.assign({}, defaults); }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
@@ -126,7 +126,7 @@ function renderMe() {
 function tap() {
   roll();
   const id = S.dhikr, t = tgt(), pl = lvl(S.total);
-  S.total++; S.today++; S.td[id] = (S.td[id] || 0) + 1;
+  S.total++; S.today++; S.td[id] = (S.td[id] || 0) + 1; S.gp = (S.gp || 0) + 1; gSoon();
   const c = S.counts[id] = (S.counts[id] || 0) + 1, endR = t && c % t === 0;
   vib(endR);
   if (lvl(S.total) > pl) { const L = LEVELS[lvl(S.total)]; toast('⬆️ مستوى جديد: ' + L[2] + ' ' + L[1]); }
@@ -135,7 +135,7 @@ function tap() {
 }
 function undo() {
   const id = S.dhikr; if (!(S.counts[id] > 0)) return;
-  S.counts[id]--; S.total = Math.max(0, S.total - 1); S.today = Math.max(0, S.today - 1); S.td[id] = Math.max(0, (S.td[id] || 0) - 1); render(); save();
+  S.counts[id]--; if (S.gp > 0) S.gp--; S.total = Math.max(0, S.total - 1); S.today = Math.max(0, S.today - 1); S.td[id] = Math.max(0, (S.td[id] || 0) - 1); render(); save();
 }
 
 /* ---------- updates (GitHub Releases) ---------- */
@@ -295,12 +295,7 @@ async function showAd() {
 const rnd = () => Math.random().toString(36).slice(2, 6);
 const mkId = () => Date.now().toString(36).padStart(9, '0') + rnd();
 const fnum = n => String(n).replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3');
-const avC = x => 'hsl(' + ([...String(x)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7) >>> 0) % 360 + ',45%,38%)';
-const avT = x => avC(x).replace('45%,38%', '70%,68%');
-function avEl(name, grp) { const d = document.createElement('div'); d.className = 'av'; d.style.background = avC(name); d.textContent = grp ? '👥' : ([...String(name).trim()][0] || '?'); return d; }
-function dayLbl(t) { const a = new Date(t), n = new Date(), y = new Date(Date.now() - 864e5); return a.toDateString() === n.toDateString() ? 'اليوم' : a.toDateString() === y.toDateString() ? 'أمس' : a.toLocaleDateString('ar', { day: 'numeric', month: 'long' }); }
-function fmtT(t) { const a = new Date(t); return a.toDateString() === new Date().toDateString() ? a.toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' }) : dayLbl(t); }
-const NAMES = {}; let CUR = null, pollT = null, listT = null, beatT = null, rec = null, SKEW = 0;
+const NAMES = {}; let CUR = null, pollT = null, listT = null, rec = null;
 async function nameOf(u) {
   if (NAMES[u]) return NAMES[u];
   try { const n = await fb('profiles/' + u + '/name.json'); NAMES[u] = typeof n === 'string' ? n : 'مستخدم'; } catch (e) { NAMES[u] = 'مستخدم'; }
@@ -317,11 +312,6 @@ async function ensureNum() {
   }
   return false;
 }
-async function beat() {
-  if (!ONLINE || document.hidden || !S.uid) return;
-  try { const r = await fb('presence/' + S.uid + '/t.json', 'PUT', { '.sv': 'timestamp' }); if (typeof r === 'number') SKEW = r - Date.now(); } catch (e) {}
-}
-function startBeat() { if (beatT) return; beat(); beatT = setInterval(beat, 30000); }
 function ask(t, ph, cb) {
   $('#mBody').innerHTML = '<h3>' + t + '</h3><input id="qIn" placeholder="' + ph + '"><button class="btn gold wide" id="qOk">تمام</button><button class="btn ghost wide" id="qNo">إلغاء</button>';
   $('#modal').classList.remove('hidden');
@@ -333,7 +323,7 @@ async function chatInit() {
   if (!ONLINE) { $('#myNum').textContent = 'تحتاج إنترنت'; return; }
   $('#myNum').textContent = '...';
   if (!(await ensureNum())) { $('#myNum').textContent = 'تعذر إنشاء الرقم، جرّب لاحقًا'; return; }
-  $('#myNum').textContent = fnum(S.num); startBeat();
+  $('#myNum').textContent = fnum(S.num);
   loadList(); listT = setInterval(() => { if ($('#tab-chat').classList.contains('active') && !CUR) loadList(); }, 8000);
 }
 async function loadList() {
@@ -341,121 +331,33 @@ async function loadList() {
   let j = {}; try { j = await fb('inbox/' + S.uid + '.json') || {}; } catch (e) { return; }
   const rows = await Promise.all(Object.entries(j).sort((a, b) => b[1].t - a[1].t).map(async ([cid, v]) => {
     let t;
-    if (v.g) { let n = null; try { n = await fb('groups/' + cid + '/n.json'); } catch (e) {} t = n || 'مجموعة'; } else t = await nameOf(v.w);
+    if (v.g) { let n = null; try { n = await fb('groups/' + cid + '/n.json'); } catch (e) {} t = '👥 ' + (n || 'مجموعة'); } else t = '👤 ' + await nameOf(v.w);
     return [cid, v, t];
   }));
   const box = $('#chList'); box.innerHTML = rows.length ? '' : '<div class="mut center small">ما عندك محادثات بعد</div>';
-  rows.forEach(([cid, v, t]) => {
-    const un = v.r && v.t > (S.lr[cid] || 0), d = document.createElement('div'); d.className = 'chi' + (un ? ' un' : '');
-    const body = document.createElement('div'); body.className = 'cb';
-    const n = document.createElement('div'); n.className = 'cn'; n.textContent = t;
-    const tm = document.createElement('div'); tm.className = 'ct'; tm.textContent = (un ? '● ' : '') + fmtT(v.t);
-    body.append(n, tm); d.append(avEl(t, v.g), body);
-    d.onclick = () => openChat(cid, v.g ? { g: true, title: t } : { w: v.w, title: t }); box.appendChild(d);
-  });
+  rows.forEach(([cid, v, t]) => { const d = document.createElement('div'); d.className = 'chi'; d.textContent = t; d.onclick = () => openChat(cid, v.g ? { g: true, title: t } : { w: v.w, title: t }); box.appendChild(d); });
 }
-async function openChat(cid, o) {
-  const c = CUR = { cid, g: !!o.g, w: o.w, shown: {}, els: {}, tk: {}, rd: '', su: {}, reply: null };
-  S.lr[cid] = Date.now(); save(); $('#rpl').hidden = true; $('#stkP').hidden = true;
-  $('#cvT').textContent = o.title; $('#cvA').innerHTML = ''; $('#cvA').appendChild(avEl(o.title, o.g)); $('#cvS').textContent = ''; $('#cvInv').hidden = !o.g; $('#msgs').innerHTML = ''; $('#cv').classList.remove('hidden');
-  if (o.g) { try { c.ownerId = await fb('groups/' + cid + '/o.json'); } catch (e) {} c.owner = c.ownerId === S.uid; }
-  if (CUR !== c) return;
-  clearInterval(pollT); pollMsgs(); pollT = setInterval(pollMsgs, 2500);
+function openChat(cid, o) {
+  CUR = { cid, g: !!o.g, w: o.w, shown: {} };
+  $('#cvT').textContent = o.title; $('#cvInv').hidden = !o.g; $('#msgs').innerHTML = ''; $('#cv').classList.remove('hidden');
+  clearInterval(pollT); pollMsgs(); pollT = setInterval(pollMsgs, 3000);
 }
 function closeChat() { clearInterval(pollT); CUR = null; $('#cv').classList.add('hidden'); loadList(); }
-function setStatus(t) {
-  const el = $('#cvS'); if (typeof t !== 'number') { el.textContent = ''; return; }
-  el.textContent = Date.now() + SKEW - t < 70000 ? '🟢 متصل' : 'آخر ظهور ' + new Date(t - SKEW).toLocaleString('ar', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'numeric' });
-}
-function paintTicks(c) {
-  Object.keys(c.tk).forEach(id => { const rd = c.rd && id <= c.rd; c.tk[id].textContent = rd ? '✓✓' : '✓'; c.tk[id].className = 'tk' + (rd ? ' rd' : ''); });
-}
 async function pollMsgs() {
-  if (!CUR || !navigator.onLine || document.hidden) return; const c = CUR;
+  if (!CUR || !navigator.onLine) return; const c = CUR;
   try {
     const j = await fb('msgs/' + c.cid + '.json?orderBy=%22$key%22&limitToLast=50') || {}; if (CUR !== c) return;
-    const keys = Object.keys(j).sort(), box = $('#msgs'), stick = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
-    for (const id of keys) { if (c.shown[id]) continue; c.shown[id] = 1; await addBubble(id, j[id], c); }
-    Object.keys(c.els).forEach(id => { if (!j[id] && (keys.length < 50 || id >= keys[0])) { c.els[id].remove(); delete c.els[id]; delete c.tk[id]; } });
+    const box = $('#msgs'), stick = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    for (const [id, m] of Object.entries(j).sort((a, b) => a[0] < b[0] ? -1 : 1)) { if (c.shown[id]) continue; c.shown[id] = 1; await addBubble(id, m, c); }
     if (stick || !c.init) { box.scrollTop = box.scrollHeight; c.init = 1; }
-    if (!c.g) {
-      try { const r = await fb('reads/' + c.cid + '/' + c.w + '.json'); c.rd = typeof r === 'string' ? r : ''; paintTicks(c); setStatus(await fb('presence/' + c.w + '/t.json')); } catch (e) {}
-      const last = keys[keys.length - 1];
-      if (last && last !== c.mine) { c.mine = last; S.lr[c.cid] = Date.now(); fb('reads/' + c.cid + '/' + S.uid + '.json', 'PUT', last).catch(() => {}); }
-    }
-  } catch (e) {
-    if (c.g && (e.message === '401' || e.message === '403')) { toast('لم تعد عضوًا في المجموعة'); fb('inbox/' + S.uid + '/' + c.cid + '.json', 'DELETE').catch(() => {}); closeChat(); }
-  }
-}
-async function delMsg(id, c) {
-  try { await fb('.json', 'PATCH', { ['msgs/' + c.cid + '/' + id]: null, ['media/' + c.cid + '/' + id]: null }); if (c.els[id]) { c.els[id].remove(); delete c.els[id]; delete c.tk[id]; } } catch (e) { toast('تعذر الحذف'); }
-}
-async function openDoc(id, m, c) {
-  try {
-    const u = String(await fb('media/' + c.cid + '/' + id + '.json')), mt = u.match(/^data:([^;,]*)/), b64 = u.split(',')[1];
-    const FS = P.Filesystem, FO = P.FileOpener; if (!b64 || !FS || !FO) return toast('غير مدعوم');
-    const name = String(m.x || 'file').replace(/[^\w.\u0600-\u06FF -]/g, '_').slice(0, 60);
-    const r = await FS.writeFile({ path: name, data: b64, directory: 'CACHE' });
-    await FO.open({ filePath: r.uri, contentType: (mt && mt[1]) || 'application/octet-stream', openWithDefault: true });
-  } catch (e) { toast('تعذر فتح الملف'); }
-}
-const SK = 'tasbeeh_stk'; let STK = []; try { STK = JSON.parse(localStorage.getItem(SK) || '[]'); } catch (e) {}
-const saveStk = () => { try { localStorage.setItem(SK, JSON.stringify(STK)); } catch (e) { toast('الذاكرة ممتلئة'); } };
-const stkOk = u => typeof u === 'string' && /^data:image\/(webp|png);base64,[A-Za-z0-9+\/=]+$/.test(u) && u.length <= 90000;
-const skKey = u => u.length + u.slice(-24);
-function addStk(u) {
-  if (!stkOk(u)) return toast('ملصق غير صالح'); if (STK.some(x => skKey(x) === skKey(u))) return toast('موجود عندك');
-  if (STK.length >= 40) return toast('الحد 40 ملصق'); STK.unshift(u); saveStk(); toast('أضيف إلى ملصقاتك');
-}
-function mkStk(im, cb) {
-  const c = document.createElement('canvas'), s = Math.min(256 / im.width, 256 / im.height, 1); c.width = Math.max(1, Math.round(im.width * s)); c.height = Math.max(1, Math.round(im.height * s));
-  c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); let q = .85, d; do { d = c.toDataURL('image/webp', q); q -= .15; } while (d.length > 80000 && q > .1); cb(d);
-}
-function starter() {
-  if (STK.length || S.stk0) return; S.stk0 = 1; save();
-  ['🤲', '❤️', '👍', '😂', '🌙', '🕌', '📿', '😢', '🎉', '🙏', '💚', '🌹'].forEach(e => { const c = document.createElement('canvas'); c.width = c.height = 160; const x = c.getContext('2d'); x.font = '120px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(e, 80, 88); STK.push(c.toDataURL('image/webp', .8)); });
-  saveStk();
-}
-function renderStk(edit) {
-  const p = $('#stkP'); p.innerHTML = '';
-  const add = document.createElement('div'); add.className = 'sk add'; add.textContent = '+'; add.onclick = () => $('#stkF').click(); p.appendChild(add);
-  STK.forEach((u, i) => { const d = document.createElement('div'); d.className = 'sk' + (edit ? ' ed' : ''); const im = document.createElement('img'); im.src = u; d.appendChild(im); d.onclick = () => { if (edit) { STK.splice(i, 1); saveStk(); renderStk(true); } else { sendStk(u); } }; p.appendChild(d); });
-  const e = document.createElement('div'); e.className = 'sk add'; e.textContent = edit ? '✓' : '🗑'; e.onclick = () => renderStk(!edit); p.appendChild(e);
-}
-function sendStk(u) { if (!stkOk(u)) return toast('ملصق غير صالح'); send('s', null, u); }
-function copyTxt(t) {
-  const f = () => { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); } catch (x) {} a.remove(); };
-  if (navigator.clipboard) navigator.clipboard.writeText(t).catch(f); else f();
-}
-const snip = m => m.k === 't' ? String(m.x || '').slice(0, 60) : m.k === 'i' ? '🖼 صورة' : m.k === 'a' ? '🎤 رسالة صوتية' : m.k === 's' ? 'ملصق' : '📄 ' + String(m.x || 'ملف').slice(0, 40);
-function msgMenu(id, m, c, mine) {
-  const can = mine || c.owner; let h = '<h3>الرسالة</h3>';
-  if (m.k === 't') h += '<button class="btn ghost wide" id="mCp">📋 نسخ</button>';
-  if (m.k === 's' && !mine) h += '<button class="btn ghost wide" id="mSk">➕ إضافة إلى ملصقاتي</button>';
-  h += '<button class="btn ghost wide" id="mRp">↩ رد</button><button class="btn ghost wide" id="mHd">🙈 حذف لدي فقط</button>' + (can ? '<button class="btn ghost wide" id="mDl">🗑 حذف للجميع</button>' : '');
-  modal(h); const close = () => $('#modal').classList.add('hidden');
-  if ($('#mCp')) $('#mCp').onclick = () => { copyTxt(String(m.x || '')); close(); toast('تم النسخ'); };
-  if ($('#mSk')) $('#mSk').onclick = () => { close(); addStk(c.su[id]); };
-  $('#mRp').onclick = () => { close(); c.reply = snip(m); $('#rplT').textContent = c.reply; $('#rpl').hidden = false; $('#msgIn').focus(); };
-  $('#mHd').onclick = () => { close(); const hh = S.hid[c.cid] = S.hid[c.cid] || {}; hh[id] = 1; save(); if (c.els[id]) { c.els[id].remove(); delete c.els[id]; delete c.tk[id]; } };
-  if ($('#mDl')) $('#mDl').onclick = () => { close(); delMsg(id, c); };
+  } catch (e) {}
 }
 async function addBubble(id, m, c) {
-  if ((S.hid[c.cid] || {})[id]) return;
-  const mine = m.f === S.uid, d = document.createElement('div'); d.className = 'bb ' + (mine ? 'me' : 'ot'); c.els[id] = d;
-  const dy = new Date(Number(m.t) || 0).toDateString();
-  if (dy !== c.lastDay) { const sp = document.createElement('div'); sp.className = 'ds'; sp.textContent = dayLbl(Number(m.t) || 0); $('#msgs').appendChild(sp); c.lastDay = dy; c.lastF = null; }
-  if (c.lastF === m.f) d.classList.add('gp'); c.lastF = m.f;
-  if (m.k === 's') d.classList.add('sk2');
-  const x = document.createElement('span'); x.className = 'bx'; x.textContent = '⋯'; x.onclick = () => msgMenu(id, m, c, mine); d.appendChild(x);
-  if (c.g && !mine && !d.classList.contains('gp')) { const s = document.createElement('div'); s.className = 'bs'; s.textContent = await nameOf(m.f); s.style.color = avT(s.textContent); d.appendChild(s); }
-  if (typeof m.q === 'string' && m.q) { const q = document.createElement('div'); q.className = 'qt'; q.textContent = m.q.slice(0, 80); d.appendChild(q); }
+  const mine = m.f === S.uid, d = document.createElement('div'); d.className = 'bb ' + (mine ? 'me' : 'ot');
+  if (c.g && !mine) { const s = document.createElement('div'); s.className = 'bs'; s.textContent = await nameOf(m.f); d.appendChild(s); }
   const b = document.createElement('div');
   if (m.k === 't') b.textContent = String(m.x || '');
-  else if (m.k === 'f') { b.className = 'bm'; b.textContent = '📄 ' + String(m.x || 'ملف'); b.onclick = () => openDoc(id, m, c); }
-  else if (m.k === 's') {
-    try { const u = await fb('media/' + c.cid + '/' + id + '.json'); if (stkOk(u)) { c.su[id] = u; const im = document.createElement('img'); im.className = 'stk'; im.src = u; b.appendChild(im); } else b.textContent = '🖼'; } catch (e) { b.textContent = '🖼'; }
-  } else {
+  else {
     b.className = 'bm'; b.textContent = m.k === 'i' ? '🖼 اضغط للعرض' : '🎤 اضغط للتشغيل';
     b.onclick = async () => {
       try {
@@ -467,17 +369,14 @@ async function addBubble(id, m, c) {
   }
   d.appendChild(b);
   const t = document.createElement('div'); t.className = 'bt'; t.textContent = new Date(Number(m.t) || 0).toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' });
-  if (mine && !c.g) { const k = document.createElement('span'); k.className = 'tk'; k.textContent = '✓'; c.tk[id] = k; t.appendChild(k); }
   d.appendChild(t); $('#msgs').appendChild(d);
 }
 async function send(k, x, media) {
   if (!CUR || !ONLINE) return; const c = CUR, id = mkId(), now = Date.now(), up = {}, m = { f: S.uid, t: now, k };
-  if (k === 't') m.x = x; else { m.m = true; if (k === 'f') m.x = x; up['media/' + c.cid + '/' + id] = media; }
-  if (c.reply) { m.q = c.reply; c.reply = null; $('#rpl').hidden = true; }
-  $('#stkP').hidden = true;
+  if (k === 't') m.x = x; else { m.m = true; up['media/' + c.cid + '/' + id] = media; }
   up['msgs/' + c.cid + '/' + id] = m;
   up['inbox/' + S.uid + '/' + c.cid] = c.g ? { t: now, g: true } : { t: now, w: c.w };
-  if (!c.g) up['inbox/' + c.w + '/' + c.cid] = { t: now, w: S.uid, r: true };
+  if (!c.g) up['inbox/' + c.w + '/' + c.cid] = { t: now, w: S.uid };
   try { await fb('.json', 'PATCH', up); pollMsgs(); } catch (e) { toast('تعذر الإرسال'); }
 }
 function sendImg(f) {
@@ -489,10 +388,6 @@ function sendImg(f) {
   };
   im.onerror = () => toast('ملف غير صالح'); im.src = URL.createObjectURL(f);
 }
-function sendDoc(f) {
-  if (!f) return; if (f.size > 150000) return toast('الملف كبير، الحد 150 كيلوبايت');
-  const fr = new FileReader(); fr.onload = () => send('f', f.name.slice(0, 60), fr.result); fr.readAsDataURL(f);
-}
 async function toggleRec() {
   if (rec) { rec.stop(); return; }
   try {
@@ -502,57 +397,153 @@ async function toggleRec() {
     r.ondataavailable = e => { if (e.data.size) ch.push(e.data); };
     const to = setTimeout(() => { if (r.state === 'recording') r.stop(); }, 45000);
     r.onstop = () => {
-      clearTimeout(to); st.getTracks().forEach(t => t.stop()); rec = null; $('#mic').classList.remove('rec');
+      clearTimeout(to); st.getTracks().forEach(t => t.stop()); rec = null; $('#mic').textContent = '🎤';
       const b = new Blob(ch, { type: r.mimeType || 'audio/webm' }); if (b.size > 150000) return toast('التسجيل طويل');
       const fr = new FileReader(); fr.onload = () => send('a', null, fr.result); fr.readAsDataURL(b);
     };
-    r.start(); rec = r; $('#mic').classList.add('rec');
+    r.start(); rec = r; $('#mic').textContent = '⏹';
   } catch (e) { toast('ما قدرت أستخدم المايك'); }
-}
-async function groupPanel() {
-  const c = CUR; let mem = {}, v = '';
-  try { mem = await fb('groups/' + c.cid + '/mem.json') || {}; v = await fb('groups/' + c.cid + '/v.json'); } catch (e) { return toast('تعذر التحميل'); }
-  const ids = Object.keys(mem), names = await Promise.all(ids.map(nameOf)), link = 'ksjs://join/' + c.cid + '/' + v;
-  let h = '<h3>المجموعة</h3><div class="gift small" style="word-break:break-all;font-size:13px;direction:ltr">' + esc(link) + '</div><button class="btn ghost wide" id="gCp">نسخ الرابط</button>' + (c.owner ? '<button class="btn ghost wide" id="gRs">🔄 تغيير الرابط</button>' : '') + '<div class="mut small">الأعضاء (' + ids.length + ')</div>';
-  ids.forEach((u, i) => { h += '<div class="mr"><span>' + esc(names[i]) + (u === c.ownerId ? ' 👑' : '') + '</span>' + (c.owner && u !== S.uid ? '<button class="btn ghost" data-k="' + esc(u) + '">طرد</button>' : '') + '</div>'; });
-  if (!c.owner) h += '<button class="btn ghost wide" id="gLv">🚪 مغادرة المجموعة</button>';
-  modal(h);
-  $('#gCp').onclick = () => { try { navigator.clipboard.writeText(link); toast('تم النسخ'); } catch (e) {} };
-  if (c.owner) $('#gRs').onclick = async () => {
-    const code = Array.from(crypto.getRandomValues(new Uint8Array(16))).map(b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
-    try { await fb('groups/' + c.cid + '/v.json', 'PUT', code); toast('تم تغيير الرابط'); $('#modal').classList.add('hidden'); } catch (e) { toast('تعذر'); }
-  };
-  $$('#mBody [data-k]').forEach(b => b.onclick = async () => { try { await fb('groups/' + c.cid + '/mem/' + b.dataset.k + '.json', 'DELETE'); toast('تم الطرد'); groupPanel(); } catch (e) { toast('تعذر الطرد'); } });
-  if (!c.owner) $('#gLv').onclick = async () => { try { await fb('groups/' + c.cid + '/mem/' + S.uid + '.json', 'DELETE'); await fb('inbox/' + S.uid + '/' + c.cid + '.json', 'DELETE'); $('#modal').classList.add('hidden'); closeChat(); } catch (e) { toast('تعذر'); } };
 }
 function bindChat() {
   $('#chNew').onclick = () => ask('رقم الشخص', '123456789', async v => {
     v = v.replace(/\D/g, ''); if (!/^[1-9]\d{8}$/.test(v)) return toast('الرقم لازم 9 أرقام'); if (v === S.num) return toast('هذا رقمك');
-    try { const u = await fb('numbers/' + v + '.json'); if (typeof u !== 'string') return toast('ما في أحد بهذا الرقم'); openChat([S.uid, u].sort().join('_'), { w: u, title: await nameOf(u) }); } catch (e) { toast('تعذر البحث'); }
+    try { const u = await fb('numbers/' + v + '.json'); if (typeof u !== 'string') return toast('ما في أحد بهذا الرقم'); openChat([S.uid, u].sort().join('_'), { w: u, title: '👤 ' + await nameOf(u) }); } catch (e) { toast('تعذر البحث'); }
   });
   $('#chGrp').onclick = () => ask('اسم المجموعة', 'مثال: الأصدقاء', async nme => {
     if (!nme) return; const code = Array.from(crypto.getRandomValues(new Uint8Array(16))).map(b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
     try {
       const r = await fb('groups.json', 'POST', { n: nme.slice(0, 40), o: S.uid, v: code, t: Date.now(), mem: { [S.uid]: code } });
-      await fb('inbox/' + S.uid + '/' + r.name + '.json', 'PUT', { t: Date.now(), g: true }); openChat(r.name, { g: true, title: nme.slice(0, 40) });
+      await fb('inbox/' + S.uid + '/' + r.name + '.json', 'PUT', { t: Date.now(), g: true }); openChat(r.name, { g: true, title: '👥 ' + nme.slice(0, 40) });
     } catch (e) { toast('تعذر إنشاء المجموعة'); }
   });
   $('#chJoin').onclick = () => ask('الصق رابط المجموعة', 'ksjs://join/...', async v => {
     const m = v.match(/join\/([-\w]{10,40})\/([a-z0-9]{10,30})/i); if (!m) return toast('الرابط غير صحيح');
     try {
       const n = await fb('groups/' + m[1] + '/n.json'); if (!n) return toast('المجموعة غير موجودة');
-      await fb('.json', 'PATCH', { ['groups/' + m[1] + '/mem/' + S.uid]: m[2], ['inbox/' + S.uid + '/' + m[1]]: { t: Date.now(), g: true } }); openChat(m[1], { g: true, title: n });
+      await fb('.json', 'PATCH', { ['groups/' + m[1] + '/mem/' + S.uid]: m[2], ['inbox/' + S.uid + '/' + m[1]]: { t: Date.now(), g: true } }); openChat(m[1], { g: true, title: '👥 ' + n });
     } catch (e) { toast('الرابط منتهي أو غير صحيح'); }
   });
-  $('#cvBack').onclick = closeChat; $('#cvInv').onclick = groupPanel;
-  const go = () => { const i = $('#msgIn'), v = i.value.trim(); if (!v) return; i.value = ''; const b = $('#sendB'); b.classList.add('pop'); setTimeout(() => b.classList.remove('pop'), 200); send('t', v.slice(0, 1000)); };
+  $('#cvBack').onclick = closeChat;
+  $('#cvInv').onclick = async () => {
+    try { const v = await fb('groups/' + CUR.cid + '/v.json'); const l = 'ksjs://join/' + CUR.cid + '/' + v; try { navigator.clipboard.writeText(l); } catch (e) {} modal('<h3>رابط المجموعة</h3><p class="mut small">انسخه وأرسله لأي أحد، وهو يلصقه في «انضمام برابط». أي شخص معه الرابط يدخل.</p><div class="gift small" style="word-break:break-all;font-size:13px;direction:ltr">' + esc(l) + '</div>'); } catch (e) { toast('تعذر'); }
+  };
+  const go = () => { const i = $('#msgIn'), v = i.value.trim(); if (!v) return; i.value = ''; send('t', v.slice(0, 1000)); };
   $('#sendB').onclick = go; $('#msgIn').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
   $('#imgF').onchange = e => { sendImg(e.target.files[0]); e.target.value = ''; };
-  $('#docF').onchange = e => { sendDoc(e.target.files[0]); e.target.value = ''; };
   $('#mic').onclick = toggleRec;
-  $('#stkB').onclick = () => { starter(); const p = $('#stkP'); p.hidden = !p.hidden; if (!p.hidden) renderStk(false); };
-  $('#stkF').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; const im = new Image(); im.onload = () => mkStk(im, d => { addStk(d); renderStk(false); }); im.onerror = () => toast('ملف غير صالح'); im.src = URL.createObjectURL(f); };
-  $('#rplX').onclick = () => { if (CUR) CUR.reply = null; $('#rpl').hidden = true; };
+}
+
+/* ---------- العدّاد الجماعي ---------- */
+const GGOAL = 10000;
+let G = null, gT = null, gBusy = false;
+function gSoon() { clearTimeout(gT); gT = setTimeout(gFlush, 8000); renderG(); }
+async function gFlush() {
+  if (!ONLINE || !navigator.onLine || gBusy || !(S.gp > 0)) return;
+  gBusy = true;
+  try {
+    const n = Math.min(S.gp, 500), d = dayKey();
+    await fb('.json', 'PATCH', { 'global/total': { '.sv': { increment: n } }, ['global/days/' + d]: { '.sv': { increment: n } } });
+    S.gp -= n; if (G) { G.t += n; G.d += n; } save();
+  } catch (e) {}
+  gBusy = false;
+  if (S.gp > 0) { clearTimeout(gT); gT = setTimeout(gFlush, 4000); }
+}
+async function gLoad() {
+  if (!ONLINE || !navigator.onLine) return;
+  try {
+    const d = dayKey();
+    const r = await Promise.all([fb('global/total.json'), fb('global/days/' + d + '.json'), fb('global/goal.json')]);
+    G = { t: typeof r[0] === 'number' ? r[0] : 0, d: typeof r[1] === 'number' ? r[1] : 0, g: typeof r[2] === 'number' && r[2] > 0 ? r[2] : GGOAL };
+    renderG();
+  } catch (e) {}
+}
+function buildG() {
+  const b = $('#gcard'); if (!b) return;
+  b.innerHTML = '<div class="mh"><b>🤝 عدّاد الجماعة</b><span class="mut small">كلنا نسبّح معًا</span></div><div class="gbig" id="gN">0</div><div class="mut small center">سبّحنا اليوم</div><div class="bar"><i id="gB"></i></div><div class="mh gs"><span class="mut small" id="gG"></span><span class="mut small" id="gTot"></span></div>';
+}
+function renderG() {
+  if (!G || !$('#gN')) return;
+  const dn = G.d + (S.gp || 0), tn = G.t + (S.gp || 0), pc = Math.min(100, Math.round(dn / G.g * 100));
+  $('#gcard').classList.remove('hidden');
+  $('#gN').textContent = fmt(dn); $('#gB').style.width = pc + '%';
+  $('#gG').textContent = dn >= G.g ? '🎉 بلغنا هدف اليوم، ما شاء الله' : 'هدف اليوم ' + fmt(G.g);
+  $('#gTot').textContent = 'المجموع ' + fmt(tn);
+}
+
+/* ---------- سؤال اليوم ---------- */
+const QZ = [
+  ["كم عدد أركان الإسلام؟", ["3", "4", "5", "6"], 2, "الشهادتان، والصلاة، والزكاة، وصوم رمضان، وحج البيت لمن استطاع"],
+  ["كم عدد أركان الإيمان؟", ["4", "5", "7", "6"], 3, "الإيمان بالله وملائكته وكتبه ورسله واليوم الآخر والقدر خيره وشره"],
+  ["كم عدد الصلوات المفروضة في اليوم والليلة؟", ["5", "3", "4", "6"], 0, "الفجر والظهر والعصر والمغرب والعشاء"],
+  ["كم عدد سور القرآن الكريم؟", ["110", "112", "114", "120"], 2, ""],
+  ["ما أول سورة في ترتيب المصحف؟", ["البقرة", "الفاتحة", "الإخلاص", "الناس"], 1, "سورة الفاتحة، وتسمى أم الكتاب"],
+  ["ما أطول سورة في القرآن؟", ["البقرة", "آل عمران", "النساء", "المائدة"], 0, ""],
+  ["في أي شهر نزل القرآن الكريم؟", ["رجب", "شعبان", "محرم", "رمضان"], 3, "ذكر الله في سورة البقرة أن القرآن أُنزل في شهر رمضان"],
+  ["من هو الملك الموكّل بالوحي؟", ["ميكائيل", "جبريل عليه السلام", "إسرافيل", "مالك"], 1, ""],
+  ["في أي مدينة وُلد النبي ﷺ؟", ["المدينة المنورة", "الطائف", "مكة المكرمة", "القدس"], 2, ""],
+  ["إلى أي مدينة هاجر النبي ﷺ من مكة؟", ["الطائف", "دمشق", "القدس", "المدينة المنورة"], 3, "وكانت تسمى يثرب قبل الهجرة"],
+  ["من هو أول الخلفاء الراشدين؟", ["أبو بكر الصديق", "عمر بن الخطاب", "عثمان بن عفان", "علي بن أبي طالب"], 0, "رضي الله عنهم أجمعين"],
+  ["من الصحابي الملقّب بالفاروق؟", ["علي بن أبي طالب", "عمر بن الخطاب", "خالد بن الوليد", "أبو عبيدة بن الجراح"], 1, ""],
+  ["من هي أول زوجات النبي ﷺ؟", ["عائشة", "حفصة", "خديجة بنت خويلد", "أم سلمة"], 2, "رضي الله عنها"],
+  ["كم عدد ركعات صلاة الفجر؟", ["2", "3", "4", "5"], 0, "ركعتان فرضًا"],
+  ["كم عدد ركعات صلاة المغرب؟", ["2", "4", "5", "3"], 3, ""],
+  ["كم عدد ركعات صلاة العشاء المفروضة؟", ["2", "3", "4", "5"], 2, ""],
+  ["ما السورة التي لا تبدأ بالبسملة؟", ["الفاتحة", "يس", "التوبة", "الكهف"], 2, ""],
+  ["أي سورة ورد أنها تعدل ثلث القرآن؟", ["الإخلاص", "الفلق", "الكافرون", "النصر"], 0, "رواه البخاري"],
+  ["ما أعظم آية في القرآن الكريم؟", ["آية النور", "آية الدَّين", "آية الكرسي", "آخر آية في البقرة"], 2, "كما ثبت في صحيح مسلم"],
+  ["في أي سورة وردت: «ألا بذكر الله تطمئن القلوب»؟", ["الرعد", "يس", "الكهف", "مريم"], 0, ""],
+  ["كم عدد الأشهر الحُرُم؟", ["2", "3", "6", "4"], 3, "رجب وذو القعدة وذو الحجة والمحرم"],
+  ["في أي شهر تُؤدّى مناسك الحج؟", ["رمضان", "شوال", "ذو الحجة", "محرم"], 2, "ويوم عرفة هو التاسع من ذي الحجة"],
+  ["كم مرة يُقال «سبحان الله» دبر الصلاة في الذكر المأثور؟", ["3", "10", "33", "100"], 2, "سبحان الله 33، والحمد لله 33، والله أكبر 33"],
+  ["ما أول عبادة يُحاسَب عليها العبد يوم القيامة؟", ["الزكاة", "الصلاة", "الصيام", "الحج"], 1, "جاء في الحديث أن أول ما يُحاسَب به العبد صلاته"],
+  ["ما الركن الأول من أركان الإسلام؟", ["الصلاة", "الزكاة", "الصوم", "الشهادتان"], 3, ""],
+  ["ما اسم والدة النبي ﷺ؟", ["خديجة", "حليمة", "آمنة بنت وهب", "فاطمة"], 2, "وحليمة السعدية هي التي أرضعته"],
+  ["من هو خليل الله من الأنبياء؟", ["موسى", "عيسى", "نوح", "إبراهيم"], 3, "عليه السلام"],
+  ["كم عدد الأنبياء المذكورين بأسمائهم في القرآن الكريم؟", ["12", "25", "40", "124"], 1, ""],
+  ["من هو أول مؤذّن في الإسلام؟", ["عمر بن الخطاب", "أبو هريرة", "بلال بن رباح", "سلمان الفارسي"], 2, "رضي الله عنه"]
+];
+let QO = null;
+async function qLoad() {
+  if (!ONLINE || !navigator.onLine) return;
+  try {
+    const d = dayKey(), v = await fb('quiz/' + d + '.json');
+    const o = v && (Array.isArray(v.o) ? v.o : (v.o && typeof v.o === 'object' ? Object.values(v.o) : null));
+    if (v && typeof v.q === 'string' && o && o.length >= 2 && o.length <= 4 && Number.isInteger(v.a) && v.a >= 0 && v.a < o.length) QO = { d, q: [v.q, o.map(String), v.a, typeof v.e === 'string' ? v.e : ''] };
+    else QO = { d, q: null };
+  } catch (e) {}
+}
+function todayQ() {
+  if (QO && QO.d === dayKey() && QO.q) return QO.q;
+  return QZ[Math.floor((Date.now() + 3 * 36e5) / 864e5) % QZ.length];
+}
+function renderQ() {
+  const box = $('#qcard'); if (!box) return; roll();
+  const done = S.qd === S.day, on = S.qs > 0 && (S.ql === S.day || S.ql === dayKey(Date.now() - 864e5));
+  box.innerHTML = '<div class="mh"><b>🧠 سؤال اليوم</b><span class="mut small">' + (on ? '🔥 ' + S.qs + ' يوم متتالي · ' : '') + '⭐ ' + fmt(S.qp) + ' نقطة</span></div>' +
+    (done ? '<div class="mut small center">' + (S.qo ? '✅ جاوبت صح اليوم، ارجع بكرة لسؤال جديد' : '📖 جاوبت اليوم، ارجع بكرة لسؤال جديد') + '</div>' : '<button class="btn gold wide" id="qGo" style="margin-top:6px">جاوب الآن (+10 نقاط)</button>');
+  const b = $('#qGo'); if (b) b.onclick = openQuiz;
+}
+async function openQuiz() {
+  roll(); if (S.qd === S.day) return;
+  if (!QO || QO.d !== dayKey()) await Promise.race([qLoad(), new Promise(r => setTimeout(r, 2500))]);
+  if (S.qd === S.day) return;
+  const Q = todayQ();
+  $('#mBody').innerHTML = '<h3>🧠 سؤال اليوم</h3><p class="qq">' + esc(Q[0]) + '</p>' + Q[1].map((o, i) => '<button class="btn ghost wide qo" data-i="' + i + '">' + esc(o) + '</button>').join('') + '<div id="qRes"></div><button class="btn ghost small" id="qLater">لاحقاً</button>';
+  $('#modal').classList.remove('hidden');
+  $$('#mBody .qo').forEach(b => { b.onclick = () => answerQ(+b.dataset.i, Q); });
+  $('#qLater').onclick = () => $('#modal').classList.add('hidden');
+}
+function answerQ(i, Q) {
+  roll(); if (S.qd === S.day) return;
+  const ok = i === Q[2];
+  S.qs = S.ql === dayKey(Date.now() - 864e5) ? S.qs + 1 : 1; S.ql = S.day; S.qd = S.day; S.qo = ok;
+  if (ok) S.qp += 10;
+  save(); vib(ok);
+  $$('#mBody .qo').forEach(b => { const k = +b.dataset.i; b.disabled = true; if (k === Q[2]) b.classList.add('good'); else if (k === i) b.classList.add('bad'); });
+  $('#qLater').classList.add('hidden');
+  $('#qRes').innerHTML = '<p class="' + (ok ? 'gd' : 'bd') + '">' + (ok ? '✅ أحسنت! +10 نقاط' : '❌ الجواب الصحيح: ' + esc(Q[1][Q[2]])) + '</p>' + (Q[3] ? '<p class="mut small">' + esc(Q[3]) + '</p>' : '') + '<p class="mut small">🔥 ' + S.qs + ' يوم متتالي · ⭐ ' + fmt(S.qp) + ' نقطة</p><button class="btn gold wide" id="qOk">تمام</button>';
+  $('#qOk').onclick = () => { $('#modal').classList.add('hidden'); renderQ(); };
+  renderQ();
 }
 
 /* ---------- ربط الأحداث ---------- */
@@ -586,8 +577,10 @@ function init() {
   $('#uGo').onclick = doUpdate; $('#uLater').onclick = () => $('#update').classList.add('hidden');
   $('#startW').onclick = () => { S.name = $('#nameW').value.trim().slice(0, 20); save(); $('#welcome').classList.add('hidden'); renderMe(); setupNotifs(); };
   if (!S.joined || !localStorage.getItem(KEY)) { S.joined = Date.now(); save(); $('#welcome').classList.remove('hidden'); } else setupNotifs();
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { roll(); render(); checkUpdate(); setupNotifs(); net(); beat(); } });
-  bindChat(); if (S.num) startBeat(); checkUpdate(); net();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { roll(); render(); renderQ(); checkUpdate(); setupNotifs(); net(); gLoad(); } else gFlush(); });
+  bindChat(); checkUpdate(); buildG(); renderQ();
+  net().then(() => { gLoad(); qLoad().then(renderQ); });
+  setInterval(() => { if (!document.hidden && $('#tab-home').classList.contains('active')) gLoad(); }, 30000);
 }
 init();
 })();
